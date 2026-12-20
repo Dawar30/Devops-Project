@@ -79,3 +79,23 @@ test('a database error is a 500, not a crash', async () => {
   shutdown(s, 'test');
   await once(s, 'close');
 });
+
+test('shutdown closes the counter if present', async () => {
+  let ended = false;
+  const counter = { hit: async () => 1, end: () => { ended = true; } };
+  const s = start({ port: 0, siteDir: os.tmpdir(), appEnv: 'test' }, counter);
+  await once(s, 'listening');
+  shutdown(s, 'test', counter);
+  await once(s, 'close');
+  assert.strictEqual(ended, true);
+});
+
+test('CLI exits 1 on bad PORT', () => {
+  const { spawnSync } = require('child_process');
+  const res = spawnSync(process.execPath, [path.join(__dirname, '../tools/server.js')], {
+    env: { ...process.env, PORT: 'eighty' },
+    encoding: 'utf8',
+  });
+  assert.strictEqual(res.status, 1);
+  assert.match(res.stderr, /PORT must be a whole/);
+});
