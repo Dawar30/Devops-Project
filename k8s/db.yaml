@@ -1,26 +1,29 @@
-# k8s/db.yaml — PROVIDED for Lab 11. PostgreSQL, kept simple: one copy, one disk.
-# The password comes from the Secret "site-db", never from this file.
 apiVersion: v1
-kind: PersistentVolumeClaim       # Compose's named volume: "I need 1 GiB"
+kind: PersistentVolumeClaim
 metadata:
-  name: pgdata
+  name: db-data
 spec:
-  accessModes: [ReadWriteOnce]
+  accessModes:
+    - ReadWriteOnce
   resources:
-    requests: { storage: 1Gi }
+    requests:
+      storage: 1Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: db
 spec:
-  replicas: 1                     # never more: two servers must not share a disk
-  strategy: { type: Recreate }    # on an update, stop the old one first
+  replicas: 1
+  strategy:
+    type: Recreate
   selector:
-    matchLabels: { app: db }
+    matchLabels:
+      app: db
   template:
     metadata:
-      labels: { app: db }
+      labels:
+        app: db
     spec:
       containers:
         - name: postgres
@@ -30,28 +33,46 @@ spec:
           env:
             - name: POSTGRES_USER
               value: site
+            - name: POSTGRES_DB
+              value: site
             - name: POSTGRES_PASSWORD
               valueFrom:
-                secretKeyRef: { name: site-db, key: DB_PASSWORD }
+                secretKeyRef:
+                  name: site-db
+                  key: DB_PASSWORD
+          volumeMounts:
+            - name: db-data
+              mountPath: /var/lib/postgresql
           readinessProbe:
             exec:
-              command: [pg_isready, -h, 127.0.0.1, -U, site, -d, site]
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+                - -U
+                - site
+                - -d
+                - site
             periodSeconds: 5
           resources:
-            requests: { cpu: 100m, memory: 128Mi }
-            limits: { cpu: 500m, memory: 256Mi }
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/postgresql
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
       volumes:
-        - name: data
-          persistentVolumeClaim: { claimName: pgdata }
+        - name: db-data
+          persistentVolumeClaim:
+            claimName: db-data
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: db
 spec:
-  selector: { app: db }
+  selector:
+    app: db
   ports:
     - port: 5432
+      targetPort: 5432
